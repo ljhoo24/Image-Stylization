@@ -636,10 +636,23 @@ int main(int, char**)
             if (ImGui::Button("Return to VideoPlayer"))
             {
                 const auto path = coverInput + L".cover.png";
-                if (SaveImageToPath(path.c_str(), outputImg, true))
+                // VideoPlayer removes its temporary input when it exits. If it
+                // closed before (or during) the write, keep the editor open.
+                const auto inputExists = [&coverInput] {
+                    const DWORD attrs = ::GetFileAttributesW(coverInput.c_str());
+                    return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
+                };
+                if (!inputExists())
+                    statusMsg = "VideoPlayer frame unavailable. Use Save to keep your image.";
+                else if (!SaveImageToPath(path.c_str(), outputImg, true))
+                    statusMsg = "Cannot return image. Use Save to keep a copy.";
+                else if (inputExists())
                     done = true;
                 else
-                    statusMsg = "Cannot return image. Save a copy instead.";
+                {
+                    _wremove(path.c_str()); // Only the new file we created exclusively.
+                    statusMsg = "VideoPlayer closed. Use Save to keep your image.";
+                }
             }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Return processed image as a cover and close");
         }
