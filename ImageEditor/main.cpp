@@ -142,7 +142,7 @@ static void StbiWriteToFile(void* ctx, void* data, int size)
     fwrite(data, 1, size_t(size), static_cast<FILE*>(ctx));
 }
 
-static bool SaveImageToPath(const wchar_t* path, const Image& img)
+static bool SaveImageToPath(const wchar_t* path, const Image& img, bool createOnly = false)
 {
     if (!img.valid()) return false;
     std::wstring p(path), ext;
@@ -154,7 +154,7 @@ static bool SaveImageToPath(const wchar_t* path, const Image& img)
     if (!isPng && !isJpg) return false;
 
     FILE* f = nullptr;
-    if (_wfopen_s(&f, path, L"wb") != 0 || !f) return false;
+    if (_wfopen_s(&f, path, createOnly ? L"wbx" : L"wb") != 0 || !f) return false;
     bool ok = false;
     if (isPng)
         ok = stbi_write_png_to_func(StbiWriteToFile, f, img.w, img.h, 4,
@@ -162,7 +162,8 @@ static bool SaveImageToPath(const wchar_t* path, const Image& img)
     else
         ok = stbi_write_jpg_to_func(StbiWriteToFile, f, img.w, img.h, 4,
                                     img.rgba.data(), 92) != 0;
-    fclose(f);
+    if (ferror(f)) ok = false;
+    if (fclose(f) != 0) ok = false;
     if (!ok) _wremove(path);
     return ok;
 }
@@ -524,6 +525,21 @@ int main(int, char**)
             statusMsg = SaveImageToPath(path.c_str(), outputImg) ? "Saved." : "Save failed.";
     };
 
+    // Optional Unicode command line. Only an explicit click may return a cover,
+    // and the output path is a fresh sibling, never the original input.
+    std::wstring coverInput;
+    int argc = 0;
+    if (auto argv = ::CommandLineToArgvW(::GetCommandLineW(), &argc))
+    {
+        if (argc == 2)
+            loadFromPath(argv[1]);
+        else if (argc == 3 && std::wstring(argv[1]) == L"--return-cover")
+        {
+            coverInput = argv[2];
+            loadFromPath(coverInput);
+        }
+        ::LocalFree(argv);
+    }
     bool done = false;
     while (!done)
     {
@@ -614,6 +630,19 @@ int main(int, char**)
         ImGui::BeginDisabled(!outputImg.valid() || job.running);
         if (ImGui::Button("Save")) trySave();
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Save output (Ctrl+S)");
+        if (!coverInput.empty() && loadedPathW == coverInput)
+        {
+            ImGui::SameLine();
+            if (ImGui::Button("Return to VideoPlayer"))
+            {
+                const auto path = coverInput + L".cover.png";
+                if (SaveImageToPath(path.c_str(), outputImg, true))
+                    done = true;
+                else
+                    statusMsg = "Cannot return image. Save a copy instead.";
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Return processed image as a cover and close");
+        }
         ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::Checkbox("A/B", &compareMode);

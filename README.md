@@ -5,6 +5,15 @@ a multi-scale brush-stroke composition (Hertzmann-style), and saves the
 result as PNG or JPEG. Written in modern C++ (C++20) with Dear ImGui on
 DirectX 11.
 
+### Opening images from another app
+
+`ImageEditor.exe "C:\Images\photo.png"` opens the image directly.
+With `ImageEditor.exe --return-cover "C:\Temp\frame.png"`, click **Process**
+and **Return to VideoPlayer** to create `frame.png.cover.png` beside the input
+and close the editor. This action never replaces an existing file. Closing
+without returning or opening a different image leaves the requested cover
+unchanged. Normal **Save** still writes to the location you choose.
+
 ```
 +--------------------------------------------------------------+
 | Load | Process | Save | [x] A/B | [Cancel] [================]|
